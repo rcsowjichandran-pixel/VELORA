@@ -1,0 +1,1 @@
+{% extends 'shop/base.html' %}{% block body %}<section class="form-panel"><h1>{{ heading }}</h1><form method="post">{% csrf_token %}{{ form.as_p }}<button>Submit</button></form>{% if heading == 'Create account' %}<a href="/login/">Already registered? Sign in</a>{% endif %}</section>{% endblock %}

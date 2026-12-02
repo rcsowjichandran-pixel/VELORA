@@ -1,0 +1,1 @@
+{% extends 'shop/base.html' %}{% block body %}<section class="split"><div><h1>Checkout</h1><form method="post">{% csrf_token %}{{ form.as_p }}<button>Continue to secure payment</button></form></div><div><h2>Order summary</h2>{% for p,n,s in rows %}<p>{{ p.name }} × {{ n }} — ₹{{ s }}</p>{% endfor %}<h3>Total ₹{{ total }}</h3></div></section>{% endblock %}

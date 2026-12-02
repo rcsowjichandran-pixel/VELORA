@@ -1,0 +1,1 @@
+{% extends 'shop/base.html' %}{% load static beauty_images %}{% block body %}<section><h1>Collections</h1><div class="tiles">{% for c in categories %}<a class="tile" href="/shop/?category={{ c.pk }}"><img src="{{ c|collection_photo }}" alt="{{ c.name }} collection" loading="lazy"><span>{{ c.name }} →</span></a>{% endfor %}</div></section>{% endblock %}

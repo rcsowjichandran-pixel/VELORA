@@ -1,0 +1,82 @@
+@import url('fonts.css');
+
+html[data-theme="light"],
+html[data-theme="dark"],
+:root {
+  --primary: #315645;
+  --secondary: #203d31;
+  --accent: #e6c598;
+  --primary-fg: #fffdf8;
+  --header-color: #faf7f0;
+  --header-bg: #203d31;
+  --header-link-color: #fffdf8;
+  --breadcrumbs-bg: #2c4c3d;
+  --breadcrumbs-fg: #faf7f0;
+  --breadcrumbs-link-fg: #fffdf8;
+  --button-bg: #203d31;
+  --button-hover-bg: #315645;
+  --default-button-bg: #203d31;
+  --default-button-hover-bg: #315645;
+  --object-tools-bg: #315645;
+  --object-tools-hover-bg: #203d31;
+  --velora-focus: #745123;
+  --font-family-primary: 'Manrope', system-ui, sans-serif;
+}
+
+html[data-theme="light"],
+:root:not([data-theme="dark"]) {
+  --body-bg: #faf7f0;
+  --body-fg: #22382e;
+  --body-quiet-color: #485b4f;
+  --body-medium-color: #354d3f;
+  --body-loud-color: #203d31;
+  --link-fg: #244c39;
+  --link-hover-color: #745123;
+  --link-selected-fg: #203d31;
+  --hairline-color: #cbd5c8;
+  --border-color: #748676;
+  --darkened-bg: #edf1e9;
+  --selected-bg: #e2e9dd;
+  --selected-row: #f2e3cc;
+}
+
+html[data-theme="dark"] {
+  --body-bg: #14261e;
+  --body-fg: #faf7f0;
+  --body-quiet-color: #c0cdbf;
+  --body-medium-color: #e2e9dd;
+  --body-loud-color: #fffdf8;
+  --link-fg: #c2dcc6;
+  --link-hover-color: #f0c99d;
+  --link-selected-fg: #e2e9dd;
+  --hairline-color: #405247;
+  --border-color: #748676;
+  --darkened-bg: #20342a;
+  --selected-bg: #2c4536;
+  --selected-row: #54462f;
+  --velora-focus: #e6c598;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --body-bg: #14261e;
+    --body-fg: #faf7f0;
+    --body-quiet-color: #c0cdbf;
+    --body-medium-color: #e2e9dd;
+    --body-loud-color: #fffdf8;
+    --link-fg: #c2dcc6;
+    --link-hover-color: #f0c99d;
+    --link-selected-fg: #e2e9dd;
+    --hairline-color: #405247;
+    --border-color: #748676;
+    --darkened-bg: #20342a;
+    --selected-bg: #2c4536;
+    --selected-row: #54462f;
+    --velora-focus: #e6c598;
+  }
+}
+
+#header { border-bottom: 2px solid #b48b54; }
+#site-name, #content > h1 { font-family: 'Fraunces', Georgia, serif; font-weight: 575; letter-spacing: -.02em; }
+#header :focus-visible, .module caption :focus-visible { outline-color: #e6c598; }
+:focus-visible { outline: 2px solid var(--velora-focus); outline-offset: 2px; }
