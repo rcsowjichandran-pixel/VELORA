@@ -1,5 +1,7 @@
 {% extends "admin/index.html" %}
-{% load static %}
+{% load static l10n %}
+
+{% block bodyclass %}{{ block.super }} velora-dashboard{% endblock %}
 
 {% block extrahead %}
   {{ block.super }}
@@ -28,13 +30,37 @@
     .store-chart-track { display: flex; overflow: hidden; border-radius: 4px; background: var(--hairline-color); }
     .store-order-bars .store-chart-track { height: 100%; align-items: end; }
     .store-chart-fill { display: block; width: 100%; height: var(--share); background: #467c62; transform-origin: bottom; animation: store-chart-rise 420ms ease-out both; }
-    .store-stock-bars li + li { margin-top: 12px; }
-    .store-stock-label { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
-    .store-stock-bars .store-chart-fill { width: var(--share); height: 9px; transform-origin: left; animation-name: store-chart-fill; }
-    .store-stock-bars .low { background: #b27823; }
-    .store-stock-bars .out { background: #b4504e; }
+    .store-doughnut-layout { display: grid; grid-template-columns: minmax(72px, 112px) minmax(0, 1fr); align-items: center; gap: 16px; }
+    .store-doughnut {
+      --chart-tone-1: #467c62;
+      --chart-tone-2: #ba883b;
+      --chart-tone-3: #ab6258;
+      display: grid; place-items: center; position: relative; isolation: isolate;
+      aspect-ratio: 1; border-radius: 50%; background: var(--hairline-color);
+    }
+    .store-doughnut.has-data {
+      background: conic-gradient(var(--chart-tone-1) 0 var(--stop-first),
+        var(--chart-tone-2) var(--stop-first) var(--stop-second), var(--chart-tone-3) var(--stop-second) 100%);
+    }
+    .store-doughnut strong {
+      display: grid; position: absolute; inset: 16%; place-items: center;
+      border-radius: 50%; background: var(--darkened-bg); font-size: 1.3rem;
+    }
+    .store-doughnut-legend li { display: grid; grid-template-columns: .65rem 1fr auto; align-items: start; gap: .45rem; padding: .4rem 0; }
+    .store-doughnut-legend li + li { border-top: 1px solid var(--hairline-color); }
+    .store-doughnut-legend li::before { content: ""; margin-top: .3em; border-radius: 50%; height: .65rem; background: #467c62; }
+    .store-doughnut-legend li:nth-child(2)::before { background: #ba883b; }
+    .store-doughnut-legend li:nth-child(3)::before { background: #ab6258; }
+    @property --doughnut-reveal { syntax: "<percentage>"; inherits: false; initial-value: 100%; }
+    @media (prefers-reduced-motion: no-preference) {
+      .store-doughnut.has-data::before {
+        content: ""; position: absolute; inset: 0; border-radius: inherit;
+        background: conic-gradient(transparent 0 var(--doughnut-reveal), var(--darkened-bg) var(--doughnut-reveal) 100%);
+        animation: store-doughnut-reveal .85s cubic-bezier(.25, .65, .3, 1) both;
+      }
+    }
     @keyframes store-chart-rise { from { transform: scaleY(0); } }
-    @keyframes store-chart-fill { from { transform: scaleX(0); } }
+    @keyframes store-doughnut-reveal { from { --doughnut-reveal: 0%; } }
     @media (prefers-reduced-motion: reduce) { .store-chart-fill { animation: none; } }
   </style>
 {% endblock %}
@@ -54,7 +80,7 @@
       {% endfor %}
     </div>
   {% endif %}
-  {% if order_trend or inventory_breakdown %}
+  {% if order_trend or store_doughnuts %}
     <div class="store-charts" id="store-charts">
       {% if order_trend %}
         <section class="store-chart" aria-labelledby="store-orders-title">
@@ -71,20 +97,23 @@
           </ul>
         </section>
       {% endif %}
-      {% if inventory_breakdown %}
-        <section class="store-chart" aria-labelledby="store-inventory-title">
-          <h2 id="store-inventory-title">Inventory by stock level</h2>
-          <p>Active products</p>
-          <ul class="store-stock-bars">
-            {% for label, count, percent, level in inventory_breakdown %}
-              <li>
-                <span class="store-stock-label"><span>{{ label }}</span><strong>{{ count }}</strong></span>
-                <span class="store-chart-track" aria-hidden="true"><span class="store-chart-fill {{ level }}" style="--share: {{ percent|stringformat:'d' }}%"></span></span>
-              </li>
-            {% endfor %}
-          </ul>
+      {% for chart in store_doughnuts %}
+        <section class="store-chart" aria-labelledby="store-doughnut-title-{{ forloop.counter }}">
+          <h2 id="store-doughnut-title-{{ forloop.counter }}">{{ chart.title }}</h2>
+          <p>{{ chart.subtitle }}</p>
+          <div class="store-doughnut-layout">
+            <div class="store-doughnut{% if chart.total %} has-data{% endif %}" aria-hidden="true"
+                 style="--stop-first: {{ chart.stops.0|unlocalize }}%; --stop-second: {{ chart.stops.1|unlocalize }}%">
+              <strong>{{ chart.total }}</strong>
+            </div>
+            <ul class="store-doughnut-legend">
+              {% for label, count in chart.segments %}
+                <li><span>{{ label }}</span><strong>{{ count }}</strong></li>
+              {% endfor %}
+            </ul>
+          </div>
         </section>
-      {% endif %}
+      {% endfor %}
     </div>
   {% endif %}
   {% if recent_orders %}

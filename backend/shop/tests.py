@@ -517,6 +517,9 @@ class AdminDashboardTests(TestCase):
             price='12.00',
             stock=0,
         )
+        Order.objects.create(user=admin_user, total='10.00', paid=True)
+        Order.objects.create(user=admin_user, total='20.00', payment_method=Order.PaymentMethod.COD)
+        Order.objects.create(user=admin_user, total='30.00')
         self.client.force_login(admin_user)
 
         response = self.client.get('/admin/')
@@ -526,10 +529,16 @@ class AdminDashboardTests(TestCase):
         self.assertEqual(metrics['Active products'], 1)
         self.assertEqual(metrics['Low stock (5 or fewer)'], 1)
         self.assertEqual(metrics['Out of stock'], 1)
-        self.assertEqual(
-            [(label, count, percent) for label, count, percent, _ in response.context['inventory_breakdown']],
-            [('Healthy stock', 0, 0), ('Low stock · 1–5', 0, 0), ('Out of stock', 1, 100)],
-        )
+        payments, inventory = response.context['store_doughnuts']
+        self.assertEqual(payments['segments'], [
+            ('Paid', 1), ('Cash on delivery', 1), ('Online payment unconfirmed', 1),
+        ])
+        self.assertEqual(payments['stops'], [33.333, 66.667])
+        self.assertEqual(inventory['segments'], [
+            ('Healthy stock', 0), ('Low stock · 1–5', 0), ('Out of stock', 1),
+        ])
+        self.assertContains(response, 'Order payment breakdown')
+        self.assertContains(response, 'Inventory by stock level')
         self.assertEqual(len(response.context['order_trend']), 7)
         self.assertContains(response, 'admin-dashboard.js')
 
@@ -542,6 +551,7 @@ class AdminDashboardTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, 'Orders by day')
         self.assertNotContains(response, 'Inventory by stock level')
+        self.assertNotContains(response, 'Order payment breakdown')
 
 
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')

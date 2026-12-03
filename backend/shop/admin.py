@@ -25,10 +25,21 @@ admin.site.index_template = 'admin/dashboard.html'
 default_index = admin.site.index
 
 
+def dashboard_doughnut(title, subtitle, segments):
+    total = sum(count for _, count in segments)
+    cumulative = 0
+    stops = []
+    for _, count in segments[:-1]:
+        cumulative += count
+        stops.append(round(cumulative * 100 / max(total, 1), 3))
+    return {'title': title, 'subtitle': subtitle, 'total': total, 'segments': segments, 'stops': stops}
+
+
 def dashboard(request, extra_context=None):
     user = request.user
     context = dict(extra_context or {})
     metrics = []
+    doughnuts = []
 
     def can_view(model):
         opts = model._meta
@@ -38,9 +49,20 @@ def dashboard(request, extra_context=None):
 
     if can_view(Order):
         orders = Order.objects.all()
+        order_totals = orders.aggregate(
+            count=Count('pk'),
+            paid_count=Count('pk', filter=Q(paid=True)),
+            cod=Count('pk', filter=Q(paid=False, payment_method=Order.PaymentMethod.COD)),
+            sales=Sum('total', filter=Q(paid=True)),
+        )
+        doughnuts.append(dashboard_doughnut('Order payment breakdown', 'All orders', [
+            ('Paid', order_totals['paid_count']),
+            ('Cash on delivery', order_totals['cod']),
+            ('Online payment unconfirmed', order_totals['count'] - order_totals['paid_count'] - order_totals['cod']),
+        ]))
         metrics.extend([
-            ('Paid sales', orders.filter(paid=True).aggregate(total=Sum('total'))['total'] or 0, 'admin:shop_order_changelist', '?paid__exact=1', '₹'),
-            ('Orders', orders.count(), 'admin:shop_order_changelist', '', ''),
+            ('Paid sales', order_totals['sales'] or 0, 'admin:shop_order_changelist', '?paid__exact=1', '₹'),
+            ('Orders', order_totals['count'], 'admin:shop_order_changelist', '', ''),
         ])
         context['recent_orders'] = orders.select_related('user').order_by('-created')[:5]
         today = timezone.localdate()
@@ -68,19 +90,17 @@ def dashboard(request, extra_context=None):
             ('Low stock (5 or fewer)', low_count, 'admin:shop_product_changelist', '?stock_level=low&active__exact=1', ''),
             ('Out of stock', out_count, 'admin:shop_product_changelist', '?stock_level=out&active__exact=1', ''),
         ])
-        context['inventory_breakdown'] = [
-            (label, count, round(count * 100 / max(active_count, 1)), level)
-            for label, count, level in (
-                ('Healthy stock', active_count - low_count, 'healthy'),
-                ('Low stock · 1–5', low_count - out_count, 'low'),
-                ('Out of stock', out_count, 'out'),
-            )
-        ]
+        doughnuts.append(dashboard_doughnut('Inventory by stock level', 'Active products', [
+            ('Healthy stock', active_count - low_count),
+            ('Low stock · 1–5', low_count - out_count),
+            ('Out of stock', out_count),
+        ]))
     if can_view(get_user_model()):
         metrics.append(('Customers', get_user_model().objects.filter(is_staff=False).count(), 'admin:auth_user_changelist', '?is_staff__exact=0', ''))
     if can_view(Contact):
         metrics.append(('Open messages', Contact.objects.filter(resolved=False).count(), 'admin:shop_contact_changelist', '?resolved__exact=0', ''))
     context['store_metrics'] = metrics
+    context['store_doughnuts'] = doughnuts
     return default_index(request, context)
 
 

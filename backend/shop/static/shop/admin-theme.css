@@ -115,3 +115,45 @@ html[data-theme="dark"] {
 }
 .admin-tracking-progress progress { width: 100%; height: .55rem; accent-color: var(--link-fg); }
 .admin-tracking-progress small { color: var(--body-quiet-color); }
+
+.dashboard.velora-dashboard #content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(13rem, 17rem);
+  column-gap: clamp(1rem, 2vw, 2rem);
+  align-items: start;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100rem;
+  margin-inline: auto;
+}
+.velora-dashboard #content > :not(#content-main, #content-related) { grid-column: 1 / -1; }
+.velora-dashboard #content-main, .velora-dashboard #content-related {
+  float: none;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+.velora-dashboard #store-recent-orders table th { width: auto; }
+.velora-dashboard #store-recent-orders h2 a { color: var(--header-link-color); text-decoration: underline; }
+@media (max-width: 64rem) {
+  .dashboard.velora-dashboard #content { grid-template-columns: minmax(0, 1fr); }
+}
+
+body:not(.login) #content > h1 {
+  padding-block-end: .55rem;
+  background: linear-gradient(90deg, var(--accent), var(--link-fg) 65%, transparent) bottom left / 5.5rem 2px no-repeat;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.login) #content > h1 { animation: admin-heading-rule .48s ease-out; }
+  body:not(.login, .velora-dashboard) #content-main,
+  .velora-dashboard #content-main,
+  .velora-dashboard #content-related,
+  .velora-dashboard #store-overview-data > * {
+    animation: admin-content-arrive .42s cubic-bezier(.2, .7, .3, 1) backwards;
+  }
+  .velora-dashboard #store-overview-data > :nth-child(2) { animation-delay: .06s; }
+  .velora-dashboard #store-overview-data > :nth-child(3) { animation-delay: .12s; }
+}
+@keyframes admin-heading-rule { from { background-size: 0 2px; } }
+@keyframes admin-content-arrive { from { opacity: .7; transform: translateY(.45rem); } }
