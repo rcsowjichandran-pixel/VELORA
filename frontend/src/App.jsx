@@ -64,11 +64,11 @@ function Wishlist(){
     <><p>Save products you want to come back to using the heart on each product.</p><Link className="button" to="/shop">Browse products</Link></>}
  </section>;
 }
-function Add({p}){
+function Add({p,label='Add to bag'}){
  const {change,cart}=useStore();
  const count=cart[p.id]||0;
- return <button className="quick-add" disabled={count>=p.stock} onClick={()=>change(p.id,count+1)}>
-  {!p.stock?'Sold out':count>=p.stock?'Stock limit reached':count?`Add another (${count} in bag)`:'Add to bag'}
+ return <button type="button" className="quick-add" disabled={count>=p.stock} onClick={()=>change(p.id,current=>Math.min(current+1,p.stock))}>
+  {!p.stock?'Sold out':count>=p.stock?'Stock limit reached':count?`Add another (${count} in bag)`:label}
  </button>
 }
 function AmbientParticles(){
@@ -704,7 +704,28 @@ function Contact(){
   </div>
  </section>;
 }
+function ChatProducts({content,onOpenProduct}){
+ const {products}=useStore();
+ const normalize=text=>text.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+ const reply=` ${normalize(content)} `;
+ const matches=products.filter(product=>{
+  const name=normalize(product.name);
+  return name&&reply.includes(` ${name} `);
+ }).slice(0,3);
+ if(!matches.length)return null;
+ return <ul className="chat-products" aria-label="Products from the Velora catalog">
+  {matches.map(product=><li key={product.id}>
+   <Link to={`/product/${product.id}`} onClick={onOpenProduct}>
+    <img src={image(product)} alt="" loading="lazy" onError={fallback}/>
+    <span><strong>{product.name}</strong><span>{money(product.price)}</span></span>
+   </Link>
+   <Add p={product} label="Add to cart"/>
+  </li>)}
+ </ul>;
+}
 function LiveChat({onClose}){
+ const location=useLocation();
+ const navigate=useNavigate();
  const [conversationId,setConversationId]=useState(()=>localStorage.getItem('velora-chat-conversation')||'');
  const [messages,setMessages]=useState([]);
  const [status,setStatus]=useState('Connecting…');
@@ -810,9 +831,21 @@ function LiveChat({onClose}){
      {messages.map(message=><li key={message.id} className={`chat-message chat-${message.sender}`}>
       <strong>{message.sender==='staff'?'Velora team':message.sender==='assistant'?'Velora beauty assistant':'You'}</strong>
       <p>{message.content}</p>
+      {message.sender==='assistant'&&<ChatProducts content={message.content} onOpenProduct={event=>{
+       if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+       onClose();
+       if(location.pathname==='/chat'){
+        event.preventDefault();
+        navigate(event.currentTarget.getAttribute('href'),{replace:true});
+       }
+      }}/>}
       <time dateTime={message.created}>{new Date(message.created).toLocaleTimeString()}</time>
      </li>)}
     </ol>
+    {!messages.length&&!sending&&<div className="chat-suggestions">
+     <button type="button" onClick={()=>sendMessageContent('Show me your products')}>Browse products</button>
+     <button type="button" onClick={()=>sendMessageContent('Suggest a moisturizer')}>Find a moisturizer</button>
+    </div>}
     {sending&&<p className="chat-typing" role="status" aria-live="polite">Velora is typing…</p>}
     <form className="chat-compose" onSubmit={sendMessage}>
      <label className="chat-sr-only" htmlFor="chat-content">Your beauty question</label>

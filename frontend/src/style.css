@@ -255,6 +255,12 @@ form { display: grid; gap: 1rem; }
 .live-chat-widget .chat-message strong { color: var(--forest); font-size: .7rem; }
 .chat-message p { margin: .25rem 0 .1rem; white-space: pre-wrap; }
 .chat-message time { display: block; color: var(--muted); font-size: .68rem; text-align: right; }
+.chat-products { display: grid; gap: .4rem; margin: .55rem 0; padding: 0; list-style: none; }
+.chat-products li { display: grid; gap: .4rem; padding: .45rem; border: 1px solid var(--line); border-radius: .55rem; }
+.chat-products a { display: flex; align-items: center; gap: .5rem; color: inherit; }
+.chat-products img { width: 3rem; height: 3rem; flex: none; object-fit: cover; border-radius: .3rem; }
+.chat-products a span { display: block; font-size: .75rem; }
+.chat-products .quick-add { width: 100%; min-height: 2rem; margin: 0; padding: .3rem .45rem; font-size: .75rem; }
 .chat-customer { align-self: flex-end; background: #e2e9dd; border-color: #c5d2c2; border-radius: 1rem 1rem .25rem 1rem; }
 .live-chat-widget .chat-customer { background: var(--sage); border-color: #c5d2c2; border-radius: .7rem .7rem .2rem .7rem; }
 .chat-staff { align-self: flex-start; }

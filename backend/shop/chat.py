@@ -105,17 +105,44 @@ def local_product_frequency_reply(message):
 
 
 def catalog_product_reply(message):
-    if not re.search(
-        r'\b(?:catalog|recommend(?:ation|ations)?|suggest|list|available|in stock)\b'
-        r'|\b(?:what|which)\s+(?:beauty\s+)?products?\b',
-        message,
+    products = Product.objects.filter(
+        active=True,
+    ).select_related('category').order_by('category__storefront_order', 'name', 'pk')
+    named = [
+        product for product in products
+        if f' {normalize_message(product.name)} ' in f' {message} '
+    ]
+    if named:
+        return '\n'.join(
+            f'{item.name} — ₹{item.price:.2f}. '
+            + ('In stock.' if item.stock else 'Currently out of stock.')
+            + (f' {item.description[:200]}' if item.description else '')
+            for item in named[:3]
+        )[:1000]
+
+    categories = {
+        'Hair care': r'hair(?:\s*care| products?)?|shampoos?|conditioners?|hair oils?',
+        'Body care': r'body\s*care|body products?|body lotions?|body washes?|hand creams?',
+        'Face care': r'face\s*care|face washes?|cleansers?',
+        'Moisturizers': r'moisturi[sz]ers?|face creams?',
+        'Serums': r'serums?',
+        'Gift sets': r'gifts?|gift sets?',
+    }
+    matches = [name for name, pattern in categories.items() if re.search(rf'\b(?:{pattern})\b', message)]
+    shopping = re.search(
+        r'\b(?:catalog|recommend\w*|suggest\w*|show|list|available|in stock|products?|buy|sell|price|shop)\b'
+        r'|\b(?:do you have|what do you have|what do you offer)\b', message,
+    )
+    if not shopping and not any(re.fullmatch(categories[name], message) for name in matches):
+        return None
+    if not matches and not re.search(
+        r'\b(?:catalog|our products|your products|products? from (?:your|the) (?:store|catalog)|'
+        r'beauty|skin\s*care|makeup|cosmetics|dry skin|dehydrated skin|'
+        r'what (?:products? do you have|do you (?:have|offer|sell)))\b', message,
     ):
         return None
 
-    products = Product.objects.filter(
-        active=True,
-        stock__gt=0,
-    ).select_related('category')
+    products = products.filter(stock__gt=0)
     if 'dry skin' in message or 'dehydrated skin' in message:
         products = products.filter(category__name__in=('Moisturizers', 'Serums'))
         intro = 'For your dry-skin question, review these moisturizers and serums from our catalog:'
@@ -123,19 +150,15 @@ def catalog_product_reply(message):
             'Our catalog does not specify skin-type suitability or full ingredients. '
             'Please review product details before choosing.'
         )
-    elif any(term in message for term in ('hair', 'shampoo', 'conditioner')):
-        products = products.filter(category__name__icontains='hair')
-        intro = 'Here are the in-stock hair-care options from our catalog:'
-        safety_note = 'Please review product details for ingredients and usage information.'
-    elif any(term in message for term in ('body', 'hand cream')):
-        products = products.filter(category__name__icontains='body')
-        intro = 'Here are the in-stock body-care options from our catalog:'
+    elif matches:
+        products = products.filter(category__name__in=matches)
+        intro = 'Here are matching in-stock products from our catalog:'
         safety_note = 'Please review product details for ingredients and usage information.'
     else:
         intro = 'Here are a few in-stock options from our beauty catalog:'
         safety_note = 'Please review product details for ingredients and usage information.'
 
-    items = list(products.order_by('category__storefront_order', 'name')[:4])
+    items = list(products[:3])
     if not items:
         return 'I could not find matching in-stock products in the catalog right now.'
 
@@ -178,12 +201,12 @@ class ChatProviderError(Exception):
     pass
 
 
+def normalize_message(content):
+    return re.sub(r'[^a-z0-9]+', ' ', content.casefold()).strip()
+
+
 def generate_assistant_reply(conversation, customer_message):
-    normalized_message = re.sub(
-        r'[^a-z0-9]+',
-        ' ',
-        customer_message.content.casefold(),
-    ).strip()
+    normalized_message = normalize_message(customer_message.content)
     if normalized_message in GREETINGS:
         return GREETING_REPLY
     if any(
