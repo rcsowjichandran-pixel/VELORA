@@ -11,6 +11,23 @@ from django.core.mail.backends.base import BaseEmailBackend
 logger = logging.getLogger(__name__)
 
 
+def rejection_reason(error):
+    try:
+        details = json.loads(error.read(8192))
+    except (ValueError, OSError):
+        return 'no readable error details'
+    if not isinstance(details, dict):
+        return 'no readable error details'
+    message = str(details.get('message', '')).lower()
+    if 'ip address' in message:
+        return 'check Brevo authorized IP settings'
+    if 'key' in message and error.code == 401:
+        return 'check BREVO_API_KEY on the running service'
+    if 'sender' in message:
+        return 'check the verified Brevo sender'
+    return 'no recognized error details'
+
+
 def brevo_address(value):
     name, address = parseaddr(value)
     return {'email': address, **({'name': name} if name else {})}
@@ -59,5 +76,10 @@ class BrevoEmailBackend(BaseEmailBackend):
                 if response.status != 201:
                     raise OSError('Brevo did not accept the email.')
         except HTTPError as error:
-            logger.warning('Brevo rejected a transactional email (HTTP %s)', error.code)
+            with error:
+                logger.warning(
+                    'Brevo rejected a transactional email (HTTP %s): %s',
+                    error.code,
+                    rejection_reason(error),
+                )
             raise
