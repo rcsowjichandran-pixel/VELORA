@@ -770,7 +770,8 @@ summary { cursor: pointer; font-weight: 600; }
   width: 168%;
   max-width: none;
   height: auto;
-  transform: translate(-50%, -11%);
+  clip-path: inset(0 0 37% 0);
+  transform: translate(-50%, -8%);
 }
 .store-header nav { grid-column: 1; grid-row: 1; }
 .store-actions { grid-column: 3; grid-row: 1; justify-self: end; white-space: nowrap; }
