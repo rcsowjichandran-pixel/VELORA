@@ -296,7 +296,9 @@ export function Newsletter({ block, fallback }) {
       </form>
       <p className="submission-status" role="status">{status}</p>
     </div>
-    {block.image_url && <img data-rise src={block.image_url} alt="" loading="lazy" onError={fallback} />}
+    {block.image_url && <div className="newsletter-photo" data-rise>
+      <img src={block.image_url} alt="" loading="lazy" onError={fallback} />
+    </div>}
   </Reveal>;
 }
 
