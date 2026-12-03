@@ -369,7 +369,7 @@ export function StoreFooter({ site, fallback }) {
           })}
           {internalLink('/contact#email-support', <><span className="footer-icon footer-icon-mail" aria-hidden="true"/><span className="sr-only">Email Velora</span></>)}
         </div>
-        {internalLink('/', brand, 'brand')}
+        {internalLink('/', <img src="/images/velora-beauty-logo.png" alt={brand} width="1254" height="1254" loading="lazy"/>, 'footer-brand-logo')}
         {block?.heading && <h2>{block.heading}</h2>}
         {block?.body && <p>{block.body}</p>}
         <StoreCallLink phone={site.contact_phone} className="contact-email"/>

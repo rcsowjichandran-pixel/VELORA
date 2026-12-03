@@ -724,6 +724,8 @@ summary { cursor: pointer; font-weight: 600; }
 .footer-links { display: grid; gap: .55rem; }
 .footer-links h3 { margin-bottom: .25rem; }
 .footer-grid img { width: 100%; max-height: 13rem; object-fit: cover; border-radius: .45rem; }
+.footer-brand-logo { display: inline-block; width: clamp(6.75rem, 12vw, 10rem); }
+.footer-brand-logo img { display: block; height: auto; object-fit: contain; }
 .footer-legal { display: flex; flex-wrap: wrap; gap: .6rem 1.35rem; margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--control-border); font-size: .875rem; }
 .store-footer a:hover { text-decoration: underline; }
 
@@ -745,7 +747,31 @@ summary { cursor: pointer; font-weight: 600; }
   gap: 1rem;
   padding-inline: clamp(1rem, 3vw, 3.5rem);
 }
-.store-header header > .brand { grid-column: 2; grid-row: 1; justify-self: center; text-align: center; }
+.store-header header > .brand {
+  grid-column: 2;
+  grid-row: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-self: center;
+  gap: clamp(.24rem, .75vw, .55rem);
+  text-align: center;
+}
+.navbar-brand-mark {
+  position: relative;
+  flex: none;
+  width: clamp(1.3rem, 3vw, 2.35rem);
+  aspect-ratio: 1;
+  overflow: hidden;
+}
+.navbar-brand-mark img {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 168%;
+  max-width: none;
+  height: auto;
+  transform: translate(-50%, -11%);
+}
 .store-header nav { grid-column: 1; grid-row: 1; }
 .store-actions { grid-column: 3; grid-row: 1; justify-self: end; white-space: nowrap; }
 .store-actions a.active { text-decoration: underline; text-underline-offset: .35rem; }

@@ -89,7 +89,12 @@ export function StoreHeader({ brand, auth, bagCount, wishlistCount }) {
           <HeaderTextLink to="/contact">Contact</HeaderTextLink>
           <HeaderTextLink to="/blog">Blog</HeaderTextLink>
         </nav>
-        <Link className="brand" to="/">{brand}</Link>
+        <Link className="brand" to="/">
+          <span className="navbar-brand-mark" aria-hidden="true">
+            <img src="/images/velora-beauty-logo.png" alt="" width="1254" height="1254"/>
+          </span>
+          <span>{brand}</span>
+        </Link>
         <div className="store-actions" aria-label="Shopping and account">
           <HeaderTextLink to="/skin-quiz">Skin Quiz</HeaderTextLink>
           <NavLink className="icon-link wishlist-link" to="/wishlist" aria-label={`Wishlist, ${wishlistCount} saved products`}>

@@ -77,6 +77,34 @@ html[data-theme="dark"] {
 }
 
 #header { border-bottom: 2px solid #b48b54; }
+.velora-admin-brand { display: inline-flex; align-items: center; gap: .65rem; }
+.velora-admin-brand img {
+  flex: none;
+  width: clamp(2.25rem, 5vw, 3.25rem);
+  height: auto;
+  box-sizing: border-box;
+  padding: .18rem;
+  border: 1px solid #b48b54;
+  border-radius: .55rem;
+  background: #faf7f0;
+}
+#header:has(.velora-admin-brand) { justify-content: center; }
+#header:has(.velora-admin-brand) #branding { justify-self: center; }
+@media (min-width: 80rem) {
+  #header:has(.velora-admin-brand):has(#user-tools) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+  #header:has(.velora-admin-brand) #branding { grid-column: 2; }
+  #header:has(.velora-admin-brand) #user-tools { grid-column: 3; justify-self: end; }
+}
+@media (max-width: 79.99rem) {
+  #header:has(.velora-admin-brand):has(#user-tools) { flex-wrap: wrap; }
+  #header:has(.velora-admin-brand) #branding { flex: 1 0 100%; justify-content: center; }
+  #header:has(.velora-admin-brand) #user-tools { margin: 0; text-align: center; }
+}
+.velora-admin-footer { display: flex; justify-content: flex-end; }
+.velora-admin-footer img { display: block; width: 4.5rem; height: auto; }
 #site-name, #content > h1 { font-family: 'Fraunces', Georgia, serif; font-weight: 575; letter-spacing: -.02em; }
 #header :focus-visible, .module caption :focus-visible { outline-color: #e6c598; }
 :focus-visible { outline: 2px solid var(--velora-focus); outline-offset: 2px; }

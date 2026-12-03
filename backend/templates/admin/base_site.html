@@ -1,6 +1,27 @@
 {% extends "admin/base_site.html" %}
 {% load static %}
 
+{% block branding %}
+  <div id="site-name">
+    <a class="velora-admin-brand" href="{% url 'admin:index' %}">
+      <img src="{% static 'shop/images/velora-beauty-logo.png' %}" alt="" width="52" height="52">
+      <span>{{ site_header }}</span>
+    </a>
+  </div>
+  {% if user.is_anonymous %}
+    {% include "admin/color_theme_toggle.html" %}
+  {% endif %}
+{% endblock %}
+
+{% block footer %}
+  {{ block.super }}
+  <div class="velora-admin-footer">
+    <a href="{% url 'admin:index' %}">
+      <img src="{% static 'shop/images/velora-beauty-logo.png' %}" alt="Velora Beauty administration" width="72" height="72">
+    </a>
+  </div>
+{% endblock %}
+
 {% block extrastyle %}
   {{ block.super }}
   <link rel="stylesheet" href="{% static 'shop/admin-theme.css' %}">
