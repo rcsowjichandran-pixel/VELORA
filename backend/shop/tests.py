@@ -1,3 +1,4 @@
+import json
 import re
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -398,6 +399,26 @@ class EmailVerificationTests(TestCase):
 
         self.assertEqual(known_response.status_code, unknown_response.status_code)
         self.assertEqual(known_response.json(), unknown_response.json())
+
+    @override_settings(
+        EMAIL_BACKEND='shop.brevo_email.BrevoEmailBackend',
+        BREVO_API_KEY='test-key',
+        DEFAULT_FROM_EMAIL='VELORA <sender@example.com>',
+        REQUIRE_OTP_EMAIL_DELIVERY=True,
+    )
+    @patch('shop.brevo_email.urlopen')
+    def test_registration_sends_code_through_brevo(self, urlopen):
+        urlopen.return_value.__enter__.return_value.status = 201
+        response = self.client.post('/api/register/', self.registration_data, content_type='application/json')
+
+        self.assertEqual(response.status_code, 202)
+        request = urlopen.call_args.args[0]
+        payload = json.loads(request.data)
+        self.assertEqual(request.full_url, 'https://api.brevo.com/v3/smtp/email')
+        self.assertEqual(request.get_header('Api-key'), 'test-key')
+        self.assertEqual(payload['sender'], {'name': 'VELORA', 'email': 'sender@example.com'})
+        self.assertEqual(payload['to'], [{'email': self.registration_data['email']}])
+        self.assertRegex(payload['textContent'], r'verification code is \d{6}')
 
     @override_settings(
         REQUIRE_OTP_EMAIL_DELIVERY=True,

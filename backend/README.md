@@ -68,6 +68,14 @@ Database: Django auth User; Category -> Product; User -> Order -> OrderItem, Pay
 
 Render: set SECRET_KEY, DEBUG=0, ALLOWED_HOSTS to deployment hostname, DATABASE_URL to persistent PostgreSQL URL, REDIS_URL, and provider credentials above. Build: pip install -r requirements.txt && python manage.py migrate && python manage.py collectstatic --noinput. Start with Daphne using the ASGI command above. Seed and create admin once using an authorized shell. No deployment performed.
 
+To send Velora mail over Brevo's HTTPS API, set these variables on the Django backend service and deploy:
+
+- `EMAIL_BACKEND=shop.brevo_email.BrevoEmailBackend`
+- `BREVO_API_KEY` with a key from the **API Keys** tab in Brevo.
+- `DEFAULT_FROM_EMAIL` with a verified Brevo sender, optionally formatted as `VELORA <sender@example.com>`.
+
+SMTP login, SMTP key and port settings apply only when using the SMTP backend. Request a fresh OTP and check **Email logs** in Django Admin and **Transactional → Logs** in Brevo. API acceptance indicates Brevo took the message for processing. Check Brevo for the delivery result.
+
 Acceptance checks: homepage, responsive nav, search/filter, category creation, registration/login, cart quantity controls and removal, checkout with COD or successful/failed Razorpay test payment, stock decrement once, tracking access restricted to owner, status update and emails, dashboard counts, contact form, live customer chat and editable policies. Verify real provider delivery and payment scenarios before claiming completion.
 
 ## Photography update
