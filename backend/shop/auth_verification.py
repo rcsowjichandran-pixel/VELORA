@@ -37,6 +37,19 @@ def issue_email_otp(email, purpose, username='', password_hash=''):
         'Do not share this code with anyone.'
     )
 
+    if settings.REQUIRE_OTP_EMAIL_DELIVERY and settings.EMAIL_BACKEND in (
+        'django.core.mail.backends.console.EmailBackend',
+        'django.core.mail.backends.dummy.EmailBackend',
+        'django.core.mail.backends.filebased.EmailBackend',
+        'django.core.mail.backends.locmem.EmailBackend',
+    ):
+        EmailLog.objects.create(
+            recipient=email,
+            subject=subject,
+            result='Failed: email backend does not deliver to inboxes',
+        )
+        raise EmailDeliveryError('Verification email delivery is not configured. Please contact support.')
+
     try:
         with transaction.atomic():
             otp = EmailOTP.objects.select_for_update().filter(email=email, purpose=purpose).first()

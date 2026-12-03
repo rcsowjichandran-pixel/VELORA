@@ -272,7 +272,11 @@ class ChatWebsocketTests(TransactionTestCase):
         await communicator.disconnect()
 
 
-@override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+@override_settings(
+    EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+    REQUIRE_OTP_EMAIL_DELIVERY=False,
+    SECURE_SSL_REDIRECT=False,
+)
 class EmailVerificationTests(TestCase):
     registration_data = {
         'username': 'newbeautycustomer',
@@ -394,6 +398,19 @@ class EmailVerificationTests(TestCase):
 
         self.assertEqual(known_response.status_code, unknown_response.status_code)
         self.assertEqual(known_response.json(), unknown_response.json())
+
+    @override_settings(
+        REQUIRE_OTP_EMAIL_DELIVERY=True,
+        EMAIL_BACKEND='django.core.mail.backends.console.EmailBackend',
+    )
+    @patch('shop.auth_verification.send_mail')
+    def test_deployed_registration_rejects_console_email_backend(self, send_mail_mock):
+        response = self.client.post('/api/register/', self.registration_data, content_type='application/json')
+
+        self.assertEqual(response.status_code, 503)
+        self.assertFalse(EmailOTP.objects.exists())
+        self.assertEqual(EmailLog.objects.get().result, 'Failed: email backend does not deliver to inboxes')
+        send_mail_mock.assert_not_called()
 
     @patch('shop.auth_verification.send_mail', side_effect=OSError('mail unavailable'))
     def test_registration_mail_failure_is_reported_without_creating_otp(self, send_mail_mock):
