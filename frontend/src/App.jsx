@@ -514,10 +514,37 @@ function Tracking(){
  const [paymentBusy,setPaymentBusy]=useState(false);
  const [actionError,setActionError]=useState(location.state?.paymentIssue||'');
  const [actionMessage,setActionMessage]=useState(location.state?.paymentMessage||'');
- const [order,error,loading]=useData(`orders/${id}/?refresh=${refresh}`,null);
+ const [tracking,setTracking]=useState(null);
+ const order=tracking?.id===id?tracking.order:null;
+ const error=tracking?.id===id?tracking.error:'';
+ const loading=tracking?.id!==id||tracking.refresh!==refresh;
+ useEffect(()=>{
+  const controller=new AbortController();
+  let timer;
+  async function update(){
+   try{
+    const {data}=await api.get(`orders/${id}/`,{signal:controller.signal});
+    if(!controller.signal.aborted)setTracking({id,refresh,order:data,error:''});
+   }catch(failure){
+    const canKeepOrder=![401,403,404].includes(failure.response?.status);
+    if(!controller.signal.aborted)setTracking(previous=>({
+     id,refresh,
+     order:previous?.id===id&&canKeepOrder?previous.order:null,
+     error:errorText(failure),
+    }));
+   }
+   if(!controller.signal.aborted)schedule();
+  }
+  function schedule(){
+   timer=window.setTimeout(()=>{if(document.hidden)schedule();else update();},30000);
+  }
+  update();
+  return ()=>{controller.abort();window.clearTimeout(timer);};
+ },[id,refresh]);
  const stages=['Order Placed','Processing','Shipped','Out for Delivery','Delivered'];
  const currentStage=order?stages.indexOf(order.status):-1;
  const orderConfirmed=order?.paid||order?.payment_method==='cod';
+ const progress=orderConfirmed?Math.max(currentStage,0)*20:0;
  const canRecoverPayment=order&&!order.paid&&order.payment_method==='razorpay'&&order.payment_state==='Failed';
  const paymentStatus=order?.paid?'Payment confirmed':order?.payment_method==='cod'?'Cash on delivery':order?.payment_state==='Failed'?'Payment failed':'Payment pending';
 
@@ -586,7 +613,7 @@ function Tracking(){
   {loading&&!order&&<p role="status">Loading your order...</p>}
   {order&&<>
    <div className="tracking-overview">
-    <div className="tracking-current-status">
+    <div className="tracking-current-status" aria-live="polite">
      <span className="tracking-status-icon"><DeliveryVanIcon/></span>
      <div><p>Current status</p><h2>{orderConfirmed?order.status:paymentStatus}</h2><span>{orderConfirmed?'We’ll keep you updated as your order moves.':'Your order will be prepared after payment is confirmed.'}</span></div>
     </div>
@@ -603,9 +630,9 @@ function Tracking(){
    {actionMessage&&<p className="tracking-message" role="status">{actionMessage}</p>}
    <div className="tracking-panel">
     <div className="tracking-panel-heading"><div><p className="tracking-kicker">DELIVERY JOURNEY</p><h2>Order progress</h2></div><span className={`tracking-payment-badge${order.paid?' is-paid':''}`}>{paymentStatus}</span></div>
-    <div className="tracking-road" aria-hidden="true">
-     <span className="tracking-road-fill" style={{width:`${orderConfirmed?Math.max(currentStage,0)*20:0}%`}}/>
-     <span className={`tracking-van-marker${orderConfirmed?'':' is-waiting'}`} style={{left:`${10+Math.max(currentStage,0)*20}%`}}><DeliveryVanIcon/></span>
+    <div className="tracking-road" aria-hidden="true" style={{'--tracking-progress':`${progress}%`}}>
+     <span className="tracking-road-fill"/>
+     <span className={`tracking-van-marker${orderConfirmed?'':' is-waiting'}`}><DeliveryVanIcon/></span>
     </div>
     <ol className="tracking-steps" aria-label="Order progress">
      {stages.map((status,index)=>{
