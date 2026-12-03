@@ -1,4 +1,10 @@
 {% extends "admin/index.html" %}
+{% load static %}
+
+{% block extrahead %}
+  {{ block.super }}
+  <script src="{% static 'shop/admin-dashboard.js' %}" defer></script>
+{% endblock %}
 
 {% block extrastyle %}
   {{ block.super }}
@@ -8,20 +14,82 @@
     .store-metrics strong { color: var(--body-fg); font-size: 1.4rem; }
     .store-orders { margin-bottom: 24px; overflow-x: auto; }
     .store-orders table { width: 100%; }
+    .store-overview-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; color: var(--body-quiet-color); }
+    .store-overview-tools[hidden] { display: none; }
+    .store-overview-tools button { cursor: pointer; }
+    .store-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; margin-bottom: 24px; }
+    .store-chart { border: 1px solid var(--hairline-color); border-radius: 8px; padding: 16px; background: var(--darkened-bg); }
+    .store-chart h2 { margin: 0 0 6px; color: var(--body-fg); font-size: 1rem; }
+    .store-chart p { color: var(--body-quiet-color); margin: 0 0 16px; }
+    .store-chart ul { list-style: none; padding: 0; margin: 0; }
+    .store-chart li { list-style: none; }
+    .store-order-bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; text-align: center; }
+    .store-order-bars li { display: grid; grid-template-rows: auto 96px auto; gap: 5px; align-items: end; }
+    .store-chart-track { display: flex; overflow: hidden; border-radius: 4px; background: var(--hairline-color); }
+    .store-order-bars .store-chart-track { height: 100%; align-items: end; }
+    .store-chart-fill { display: block; width: 100%; height: var(--share); background: #467c62; transform-origin: bottom; animation: store-chart-rise 420ms ease-out both; }
+    .store-stock-bars li + li { margin-top: 12px; }
+    .store-stock-label { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
+    .store-stock-bars .store-chart-fill { width: var(--share); height: 9px; transform-origin: left; animation-name: store-chart-fill; }
+    .store-stock-bars .low { background: #b27823; }
+    .store-stock-bars .out { background: #b4504e; }
+    @keyframes store-chart-rise { from { transform: scaleY(0); } }
+    @keyframes store-chart-fill { from { transform: scaleX(0); } }
+    @media (prefers-reduced-motion: reduce) { .store-chart-fill { animation: none; } }
   </style>
 {% endblock %}
 
 {% block content %}
   {% if store_metrics %}
-    <div class="store-metrics">
+    <div class="store-overview-tools" id="store-overview-tools" hidden>
+      <span id="store-overview-status">Updates every 30 seconds</span>
+      <button type="button" id="store-overview-toggle">Pause updates</button>
+    </div>
+  {% endif %}
+  <div id="store-overview-data">
+  {% if store_metrics %}
+    <div class="store-metrics" id="store-metrics">
       {% for label, value, destination, query, prefix in store_metrics %}
         <a href="{% url destination %}{{ query }}"><span>{{ label }}</span><strong>{{ prefix }}{{ value }}</strong></a>
       {% endfor %}
     </div>
   {% endif %}
+  {% if order_trend or inventory_breakdown %}
+    <div class="store-charts" id="store-charts">
+      {% if order_trend %}
+        <section class="store-chart" aria-labelledby="store-orders-title">
+          <h2 id="store-orders-title">Orders by day</h2>
+          <p>Last 7 days, including today</p>
+          <ul class="store-order-bars">
+            {% for day, count, percent in order_trend %}
+              <li>
+                <strong>{{ count }}</strong>
+                <span class="store-chart-track" aria-hidden="true"><span class="store-chart-fill" style="--share: {{ percent|stringformat:'d' }}%"></span></span>
+                <time datetime="{{ day|date:'Y-m-d' }}" title="{{ day|date:'j F Y' }}">{{ day|date:'D' }}</time>
+              </li>
+            {% endfor %}
+          </ul>
+        </section>
+      {% endif %}
+      {% if inventory_breakdown %}
+        <section class="store-chart" aria-labelledby="store-inventory-title">
+          <h2 id="store-inventory-title">Inventory by stock level</h2>
+          <p>Active products</p>
+          <ul class="store-stock-bars">
+            {% for label, count, percent, level in inventory_breakdown %}
+              <li>
+                <span class="store-stock-label"><span>{{ label }}</span><strong>{{ count }}</strong></span>
+                <span class="store-chart-track" aria-hidden="true"><span class="store-chart-fill {{ level }}" style="--share: {{ percent|stringformat:'d' }}%"></span></span>
+              </li>
+            {% endfor %}
+          </ul>
+        </section>
+      {% endif %}
+    </div>
+  {% endif %}
   {% if recent_orders %}
-    <section class="module store-orders">
-      <h2>Recent orders</h2>
+    <section class="module store-orders" id="store-recent-orders">
+      <h2>Recent orders · <a href="{% url 'admin:shop_order_changelist' %}">View order tracking</a></h2>
       <table>
         <thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Status</th><th scope="col">Total</th></tr></thead>
         <tbody>
@@ -29,7 +97,7 @@
             <tr>
               <th scope="row"><a href="{% url 'admin:shop_order_change' order.pk %}">{{ order }}</a></th>
               <td>{{ order.user }}</td>
-              <td>{% if order.paid %}{{ order.status }}{% else %}Payment pending{% endif %}</td>
+              <td>{% if order.paid or order.payment_method == 'cod' %}{{ order.status }}{% else %}Awaiting payment{% endif %}</td>
               <td>₹{{ order.total }}</td>
             </tr>
           {% endfor %}
@@ -37,5 +105,6 @@
       </table>
     </section>
   {% endif %}
+  </div>
   {{ block.super }}
 {% endblock %}

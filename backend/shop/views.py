@@ -106,6 +106,11 @@ def notify_order_status(order):
  )
 
 
+def record_order_status(order):
+ StatusHistory.objects.create(order=order,status=order.status)
+ transaction.on_commit(lambda:notify_order_status(order))
+
+
 def common(request):
  return {'site':Site.objects.first() or Site(),'cart_count':sum(request.session.get('cart',{}).values())}
 def home(r): return render(r,'shop/home.html',{'products':Product.objects.filter(active=True,featured=True),'categories':Category.objects.all()})

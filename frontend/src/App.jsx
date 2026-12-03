@@ -37,8 +37,8 @@ function useData(path,initial){
  },[path]);
  return result?.path===path?[result.data,result.error,false]:[initial,'',true];
 }
-function Cards({products,showAlternate=false}){
- return <div className="cards">{products.map(p=><article key={p.id}>
+function Cards({products,showAlternate=false,rise=false}){
+ return <div className="cards">{products.map(p=><article key={p.id} data-rise={rise?'':undefined}>
   <WishlistButton product={p}/>
   <Link className="product-photo" to={`/product/${p.id}`} aria-label={p.name}>
    <img src={image(p)} alt="" loading="lazy" onError={fallback}/>
@@ -120,7 +120,10 @@ function Home(){
    <div className="discovery-guide" data-rise>
     <h2>{site.discovery_heading}</h2><p>{site.discovery_intro}</p>
     <div className="category-filters" aria-label="Choose a product category" role="group">
-     {categoriesWithProducts.map(c=><button key={c.id} type="button" aria-pressed={discoveryCategory.id===c.id} onClick={()=>setSelected(c.id)}>{c.name}</button>)}
+     {categoriesWithProducts.map((category,index)=><button key={category.id} type="button"
+      aria-pressed={discoveryCategory.id===category.id}
+      style={{'--ritual-button-delay':`${Math.min(index,7)*55}ms`}}
+      onClick={()=>setSelected(category.id)}><span>{category.name}</span></button>)}
     </div>
    </div>
    <div className="discovery-products" data-rise>
@@ -159,7 +162,7 @@ function Categories({tiles=false}){
   <div className="category-photo"><img src={image(c)} alt="" loading="lazy" onError={fallback}/></div><h3>{c.name}</h3>
  </Link>)}</div>
 }
-function Shop(){const {site,categories}=useStore();const [params,set]=useSearchParams();const [p,e,loading]=useData('products/?'+params.toString(),[]);function update(k,v){const n=new URLSearchParams(params);v?n.set(k,v):n.delete(k);set(n)}return <section><h1>{site.shop_heading||"The collection"}</h1><div className="filters"><input placeholder="Search products" value={params.get('q')||''} onChange={e=>update('q',e.target.value)}/><select value={params.get('category')||''} onChange={e=>update('category',e.target.value)}><option value="">All categories</option>{categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select><select value={params.get('sort')||''} onChange={e=>update('sort',e.target.value)}><option value="">Recommended</option><option value="price">Price low to high</option><option value="-price">Price high to low</option></select></div>{e&&<p role="alert">{e}</p>}{loading?<p role="status">Loading products...</p>:<Cards products={p}/>}
+function Shop(){const {site,categories}=useStore();const [params,set]=useSearchParams();const [p,e,loading]=useData('products/?'+params.toString(),[]);function update(k,v){const n=new URLSearchParams(params);v?n.set(k,v):n.delete(k);set(n)}return <section><h1>{site.shop_heading||"The collection"}</h1><div className="filters"><input placeholder="Search products" value={params.get('q')||''} onChange={e=>update('q',e.target.value)}/><select value={params.get('category')||''} onChange={e=>update('category',e.target.value)}><option value="">All categories</option>{categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select><select value={params.get('sort')||''} onChange={e=>update('sort',e.target.value)}><option value="">Recommended</option><option value="price">Price low to high</option><option value="-price">Price high to low</option></select></div>{e&&<p role="alert">{e}</p>}{loading?<p role="status">Loading products...</p>:<Reveal key={params.toString()} as="div" className="shop-product-grid" rise><Cards products={p} showAlternate rise/></Reveal>}
 {!loading&&!e&&!p.length&&<p>No products to display.</p>}</section>}
 function Detail(){const {id}=useParams();const [p,e]=useData(`products/${id}/`,null);const [n,N]=useState(1);const {change,cart}=useStore();const go=useNavigate();if(!p)return <p>{e||'Loading…'}</p>;return <><section className="detail"><figure><WishlistButton product={p}/><img src={image(p)} alt={p.name} onError={fallback}/>{p.illustrative_photo&&<figcaption>Illustrative product photo</figcaption>}</figure><div><small>{p.category_name}</small><h1>{p.name}</h1><h2>{money(p.price)}</h2><p>{p.description}</p><p>{p.stock} available</p><input aria-label="Quantity" type="number" min="1" max={p.stock} value={n} onChange={e=>N(Number(e.target.value))}/><button className="detail-add" disabled={n<1||n+(cart[p.id]||0)>p.stock} onClick={()=>change(p.id,n+(cart[p.id]||0))}>Add to bag</button><button disabled={n<1||n+(cart[p.id]||0)>p.stock} onClick={()=>{change(p.id,n+(cart[p.id]||0));go('/checkout')}}>Buy now</button></div></section><ReviewForm key={p.id} productId={p.id}/></>}
 function Cart(){

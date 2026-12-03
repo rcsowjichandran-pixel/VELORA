@@ -1,5 +1,7 @@
 import json
 import re
+from datetime import timedelta
+from io import StringIO
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -9,8 +11,10 @@ from django.contrib import admin
 from django.contrib.auth.models import User
 from django.core import mail
 from django.core.cache import cache
+from django.core.management import call_command
 from django.test import RequestFactory, override_settings
 from django.test import TestCase, TransactionTestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from shop.chat import (
@@ -481,7 +485,24 @@ class OrderTrackingTests(TestCase):
         self.assertEqual(other_response.status_code, 404)
 
 
+@override_settings(SECURE_SSL_REDIRECT=False)
 class AdminDashboardTests(TestCase):
+    def test_order_admin_shows_tracking_controls_and_history(self):
+        user = User.objects.create_superuser(username='trackingadmin')
+        order = Order.objects.create(user=user, total='10.00', paid=True)
+        Order.objects.create(user=user, total='20.00')
+        StatusHistory.objects.create(order=order, status='Order Placed')
+        self.client.force_login(user)
+
+        listing = self.client.get('/admin/shop/order/')
+        self.assertContains(listing, f'{order} · View tracking')
+        self.assertContains(listing, 'Step 1 of 5')
+        self.assertContains(listing, 'Awaiting payment')
+        detail = self.client.get(f'/admin/shop/order/{order.pk}/change/')
+        self.assertContains(detail, 'Tracking status')
+        self.assertContains(detail, 'Tracking history')
+        self.assertContains(detail, 'Order Placed')
+
     def test_dashboard_includes_product_inventory_metrics(self):
         admin_user = User.objects.create_superuser(
             username='storeadmin',
@@ -505,6 +526,22 @@ class AdminDashboardTests(TestCase):
         self.assertEqual(metrics['Active products'], 1)
         self.assertEqual(metrics['Low stock (5 or fewer)'], 1)
         self.assertEqual(metrics['Out of stock'], 1)
+        self.assertEqual(
+            [(label, count, percent) for label, count, percent, _ in response.context['inventory_breakdown']],
+            [('Healthy stock', 0, 0), ('Low stock · 1–5', 0, 0), ('Out of stock', 1, 100)],
+        )
+        self.assertEqual(len(response.context['order_trend']), 7)
+        self.assertContains(response, 'admin-dashboard.js')
+
+    def test_dashboard_hides_charts_from_staff_without_model_permissions(self):
+        staff = User.objects.create_user(username='limited-dashboard-staff', is_staff=True)
+        self.client.force_login(staff)
+
+        response = self.client.get('/admin/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'Orders by day')
+        self.assertNotContains(response, 'Inventory by stock level')
 
 
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
@@ -521,6 +558,32 @@ class EmailNotificationTests(TestCase):
             address='123 Beauty Street',
             total='24.00',
         )
+
+    @override_settings(DEBUG=True, RAZORPAY_KEY_ID='rzp_test_demo')
+    def test_demo_order_advances_at_most_one_stage_per_hour_and_emails(self):
+        self.order.paid = True
+        self.order.save(update_fields=['paid'])
+        Payment.objects.create(order=self.order, gateway_order='demo-captured', state='Captured')
+        initial_status = StatusHistory.objects.create(order=self.order, status=self.order.status)
+
+        def run_command():
+            with self.captureOnCommitCallbacks(execute=True):
+                call_command('advance_demo_orders', order=self.order.pk, stdout=StringIO())
+
+        run_command()
+        self.assertEqual(len(mail.outbox), 0)
+        latest = initial_status
+        for index, (expected, _) in enumerate(Order.STATUSES[1:], start=1):
+            StatusHistory.objects.filter(pk=latest.pk).update(created=timezone.now() - timedelta(hours=2))
+            run_command()
+            self.order.refresh_from_db()
+            self.assertEqual(self.order.status, expected)
+            latest = self.order.history.latest('pk')
+            self.assertEqual(latest.status, expected)
+            self.assertEqual(len(mail.outbox), index)
+            run_command()
+            self.assertEqual(self.order.history.count(), index + 1)
+            self.assertEqual(len(mail.outbox), index)
 
     def test_admin_can_mark_cash_on_delivery_order_paid(self):
         cod_order = Order.objects.create(
@@ -660,6 +723,53 @@ class PaymentIntegrationTests(TestCase):
         )
         self.api_client = APIClient()
         self.api_client.force_authenticate(user=self.user)
+
+    @override_settings(SECURE_SSL_REDIRECT=False, EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+    def test_customer_can_select_pay_and_track_an_order(self):
+        category = Category.objects.create(name='Journey skincare')
+        product = Product.objects.create(category=category, name='Journey Serum', price='10.00', stock=5)
+        customer = APIClient()
+        catalog = customer.get('/api/products/', {'category': category.pk, 'q': 'Journey'})
+        self.assertEqual(catalog.status_code, 200)
+        self.assertEqual([item['id'] for item in catalog.json()], [product.pk])
+        self.assertEqual(customer.get(f'/api/products/{product.pk}/').status_code, 200)
+
+        login = customer.post('/api/login/', {
+            'username': self.user.username, 'password': 'Customer-Password-123!',
+        }, format='json')
+        self.assertEqual(login.status_code, 200)
+        customer.credentials(HTTP_AUTHORIZATION=f"Bearer {login.json()['access']}")
+
+        gateway_id = 'gateway-order-journey'
+        gateway = SimpleNamespace(
+            order=SimpleNamespace(create=lambda _: {'id': gateway_id}),
+            utility=SimpleNamespace(verify_payment_signature=lambda _: None),
+            payment=SimpleNamespace(fetch=lambda _: {
+                'order_id': gateway_id, 'amount': 2000, 'currency': 'INR', 'status': 'captured',
+            }),
+        )
+        with patch('shop.api.client', return_value=gateway):
+            checkout = customer.post('/api/checkout/', {
+                'address': '123 Long Beauty Avenue',
+                'items': {str(product.pk): 2},
+            }, format='json')
+            self.assertEqual(checkout.status_code, 200)
+            payment = checkout.json()
+            with self.captureOnCommitCallbacks(execute=True):
+                verified = customer.post(f"/api/payments/{payment['id']}/verify/", {
+                    'razorpay_payment_id': 'gateway-payment-journey',
+                    'razorpay_signature': 'simulated-signature',
+                }, format='json')
+        self.assertEqual(verified.status_code, 200)
+
+        tracked = customer.get(f"/api/orders/{payment['order']}/")
+        self.assertEqual(tracked.status_code, 200)
+        self.assertTrue(tracked.json()['paid'])
+        self.assertEqual(tracked.json()['status'], 'Order Placed')
+        self.assertEqual(Payment.objects.get(pk=payment['id']).state, 'Captured')
+        product.refresh_from_db()
+        self.assertEqual(product.stock, 3)
+        self.assertEqual(len(mail.outbox), 2)
 
     def test_checkout_uses_database_prices_not_client_amount(self):
         category = Category.objects.create(name='Skincare')

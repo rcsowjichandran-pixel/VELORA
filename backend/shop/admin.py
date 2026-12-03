@@ -1,16 +1,19 @@
+from datetime import timedelta
+
 from django.contrib import admin
 from django import forms
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Count, Q, Sum
+from django.db.models.functions import TruncDate
+from django.utils import timezone
 from django.utils.html import format_html
 
 from .models import (
     Category, ChatConversation, ChatMessage, Contact, EditorialBlock, EmailLog, FooterLink,
     NewsletterSubscriber, Order, OrderItem, Payment, Product, Site, StatusHistory, StoreFAQ, StoreReview,
 )
-from .views import notify_order_status
+from .views import record_order_status
 from .chat import create_chat_message
 
 
@@ -40,13 +43,39 @@ def dashboard(request, extra_context=None):
             ('Orders', orders.count(), 'admin:shop_order_changelist', '', ''),
         ])
         context['recent_orders'] = orders.select_related('user').order_by('-created')[:5]
+        today = timezone.localdate()
+        days = [today - timedelta(days=offset) for offset in range(6, -1, -1)]
+        counts = {
+            row['day']: row['count']
+            for row in orders.filter(created__date__range=(days[0], today))
+            .annotate(day=TruncDate('created')).values('day').annotate(count=Count('pk')).order_by()
+        }
+        scale = max(counts.values(), default=1)
+        context['order_trend'] = [
+            (day, counts.get(day, 0), round(counts.get(day, 0) * 100 / scale))
+            for day in days
+        ]
     if can_view(Product):
         active_products = Product.objects.filter(active=True)
+        stock = active_products.aggregate(
+            active=Count('pk'),
+            low=Count('pk', filter=Q(stock__lte=5)),
+            out=Count('pk', filter=Q(stock=0)),
+        )
+        active_count, low_count, out_count = stock['active'], stock['low'], stock['out']
         metrics.extend([
-            ('Active products', active_products.count(), 'admin:shop_product_changelist', '?active__exact=1', ''),
-            ('Low stock (5 or fewer)', active_products.filter(stock__lte=5).count(), 'admin:shop_product_changelist', '?stock_level=low&active__exact=1', ''),
-            ('Out of stock', active_products.filter(stock=0).count(), 'admin:shop_product_changelist', '?stock_level=out&active__exact=1', ''),
+            ('Active products', active_count, 'admin:shop_product_changelist', '?active__exact=1', ''),
+            ('Low stock (5 or fewer)', low_count, 'admin:shop_product_changelist', '?stock_level=low&active__exact=1', ''),
+            ('Out of stock', out_count, 'admin:shop_product_changelist', '?stock_level=out&active__exact=1', ''),
         ])
+        context['inventory_breakdown'] = [
+            (label, count, round(count * 100 / max(active_count, 1)), level)
+            for label, count, level in (
+                ('Healthy stock', active_count - low_count, 'healthy'),
+                ('Low stock · 1–5', low_count - out_count, 'low'),
+                ('Out of stock', out_count, 'out'),
+            )
+        ]
     if can_view(get_user_model()):
         metrics.append(('Customers', get_user_model().objects.filter(is_staff=False).count(), 'admin:auth_user_changelist', '?is_staff__exact=0', ''))
     if can_view(Contact):
@@ -194,18 +223,64 @@ class Items(admin.TabularInline):
         return False
 
 
+class OrderTrackingHistory(admin.TabularInline):
+    model = StatusHistory
+    verbose_name_plural = 'Tracking history'
+    fields = ('status', 'created')
+    readonly_fields = fields
+    ordering = ('-created', '-pk')
+    extra = 0
+    can_delete = False
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
 @admin.register(Order)
 class OrderAdmin(admin.ModelAdmin):
-    list_display = ('id', 'user', 'total', 'payment_method', 'paid', 'status', 'created')
+    list_display = ('tracking_order', 'tracking_progress', 'user', 'total', 'payment_method', 'paid', 'created')
     list_filter = ('payment_method', 'paid', 'status', 'created')
     list_select_related = ('user',)
     search_fields = ('=id', 'user__username', 'user__email')
     ordering = ('-created',)
-    inlines = (Items,)
+    inlines = (OrderTrackingHistory, Items)
     readonly_fields = ('user', 'address', 'total', 'payment_method', 'paid', 'created')
 
     def has_add_permission(self, request):
         return False
+
+    @admin.display(description='Order tracking', ordering='pk')
+    def tracking_order(self, order):
+        return f'{order} · View tracking'
+
+    @admin.display(description='Tracking progress', ordering='status')
+    def tracking_progress(self, order):
+        if order.payment_method == Order.PaymentMethod.RAZORPAY and not order.paid:
+            return 'Awaiting payment'
+        stages = [label for _, label in Order.STATUSES]
+        step = next(
+            (index for index, (value, _) in enumerate(Order.STATUSES, start=1) if value == order.status),
+            0,
+        )
+        if not step:
+            return order.status
+        return format_html(
+            '<div class="admin-tracking-progress"><strong>{}</strong>'
+            '<progress value="{}" max="{}" aria-label="Tracking progress for {}"></progress>'
+            '<small>Step {} of {}</small></div>',
+            stages[step - 1], step, len(stages), order, step, len(stages),
+        )
+
+    def formfield_for_choice_field(self, db_field, request, **kwargs):
+        if db_field.name == 'status':
+            kwargs.update(
+                label='Tracking status',
+                help_text='Save a new status to update customer tracking and send a notification email.',
+            )
+        return super().formfield_for_choice_field(db_field, request, **kwargs)
 
     def get_readonly_fields(self, request, obj=None):
         fields = super().get_readonly_fields(request, obj)
@@ -216,8 +291,7 @@ class OrderAdmin(admin.ModelAdmin):
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
         if change and 'status' in form.changed_data:
-            StatusHistory.objects.create(order=obj, status=obj.status)
-            transaction.on_commit(lambda: notify_order_status(obj))
+            record_order_status(obj)
 
 
 @admin.register(Contact)

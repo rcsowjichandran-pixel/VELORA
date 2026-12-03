@@ -149,10 +149,68 @@ export function CartBasket({ products, cart, onAdd, money, message }) {
 }
 
 export function EditorialStory({ block, fallback }) {
+  const [flipped, setFlipped] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [reduceMotion, setReduceMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const portrait = useRef(null);
+  const imageUrl = block?.image_url;
+
+  useEffect(() => {
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setReduceMotion(preference.matches);
+    preference.addEventListener('change', update);
+    return () => preference.removeEventListener('change', update);
+  }, []);
+
+  useEffect(() => {
+    const card = portrait.current;
+    if (!card || paused || reduceMotion || !('IntersectionObserver' in window)) return;
+
+    let timer;
+    let visible = false;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      if (visible && !document.hidden) {
+        timer = window.setTimeout(() => setFlipped(value => !value), 4000);
+      }
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.intersectionRatio >= 0.25;
+      schedule();
+    }, { threshold: 0.25 });
+    observer.observe(card);
+    document.addEventListener('visibilitychange', schedule);
+
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', schedule);
+    };
+  }, [imageUrl, flipped, paused, reduceMotion]);
+
   if (!block) return null;
   return <Reveal className="editorial-story" rise>
-    {block.image_url && <img data-rise src={block.image_url} alt="" loading="lazy" onError={fallback} />}
-    <div data-rise><h2>{block.heading}</h2><p>{block.body}</p><Link className="button" to="/about">Our story</Link></div>
+    {imageUrl && <div className="story-portrait" ref={portrait} data-rise>
+      <button className="story-flip" type="button" aria-pressed={flipped} aria-label="Show the Velora collection image"
+        onClick={() => setFlipped(value => !value)}>
+        <span className="story-flip-inner" aria-hidden="true">
+          <span className="story-flip-face">
+            <img src={imageUrl} alt="" loading="lazy" onError={fallback} />
+            <span className="story-flip-label">Flip to collection <span>↻</span></span>
+          </span>
+          <span className="story-flip-face story-flip-back">
+            <img src="/images/collection.webp" alt="" loading="lazy" />
+            <span className="story-flip-label">Back to portrait <span>↶</span></span>
+          </span>
+        </span>
+      </button>
+      {!reduceMotion && 'IntersectionObserver' in window && <button className="story-flip-autoplay" type="button"
+        aria-label={paused ? 'Resume automatic image flip' : 'Pause automatic image flip'}
+        onClick={() => setPaused(value => !value)}>
+        <span aria-hidden="true">{paused ? '▶' : '⏸'}</span>
+      </button>}
+    </div>}
+    <div className="story-copy" data-rise><h2>{block.heading}</h2><p>{block.body}</p><Link className="button" to="/about">Our story</Link></div>
   </Reveal>;
 }
 

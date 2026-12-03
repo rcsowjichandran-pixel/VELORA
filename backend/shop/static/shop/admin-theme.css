@@ -80,3 +80,10 @@ html[data-theme="dark"] {
 #site-name, #content > h1 { font-family: 'Fraunces', Georgia, serif; font-weight: 575; letter-spacing: -.02em; }
 #header :focus-visible, .module caption :focus-visible { outline-color: #e6c598; }
 :focus-visible { outline: 2px solid var(--velora-focus); outline-offset: 2px; }
+.admin-tracking-progress {
+  display: grid;
+  gap: .25rem;
+  min-width: 8rem;
+}
+.admin-tracking-progress progress { width: 100%; height: .55rem; accent-color: var(--link-fg); }
+.admin-tracking-progress small { color: var(--body-quiet-color); }
